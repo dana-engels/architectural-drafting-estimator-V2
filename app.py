@@ -133,6 +133,7 @@ def create_app(database=None):
     @app.route("/new", methods=["GET", "POST"])
     @app.route("/estimates/<int:parent_id>/revise", methods=["GET", "POST"])
     def new(parent_id=None):
+        parent = None
         values = {}
         if parent_id is not None:
             with database_connection() as db:
@@ -140,13 +141,6 @@ def create_app(database=None):
                                     (parent_id,)).fetchone()
             if parent is None:
                 abort(404)
-            if request.method == "GET":
-                values = json.loads(parent[0])
-                for service in ("site_plan", "wsec"):
-                    if not values.get(service):
-                        values.pop(service, None)
-                scope = json.loads(parent[1]).get("review", {}).get("scope", {})
-                values.update(revision_scope_inputs(scope))
         if request.method == "POST":
             values = request.form.to_dict()
         error = None
@@ -194,8 +188,20 @@ def create_app(database=None):
                 error = str(exc)
             except DecimalException:
                 error = "The entered area is too large or precise to calculate a price."
+
+        prior_scope_note = None
+        if parent is not None:
+            scope = json.loads(parent[1]).get("review", {}).get("scope", {})
+            revision_inputs = revision_scope_inputs(scope)
+            prior_scope_note = revision_inputs.pop("prior_scope_note", None)
+            if request.method == "GET":
+                values = json.loads(parent[0])
+                for service in ("site_plan", "wsec"):
+                    if not values.get(service):
+                        values.pop(service, None)
+                values.update(revision_inputs)
         return render_template("form.html", values=values, error=error,
-                               parent_id=parent_id), 400 if error else 200
+                               parent_id=parent_id, prior_scope_note=prior_scope_note), 400 if error else 200
 
     @app.get("/estimates/<int:record_id>")
     def detail(record_id):

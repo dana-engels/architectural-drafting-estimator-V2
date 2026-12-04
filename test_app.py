@@ -9,7 +9,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app import create_app
-from scope_review import revision_scope_inputs
 
 
 class AppTests(unittest.TestCase):
@@ -95,7 +94,7 @@ class AppTests(unittest.TestCase):
     def test_revision_requires_an_existing_parent(self):
         self.assertEqual(self.client.get("/estimates/999/revise").status_code, 404)
 
-    def test_legacy_revision_retains_known_area_and_full_length_description(self):
+    def test_legacy_revision_retains_prior_scope_note_after_validation_error(self):
         description = "a" * 3000
         scope = {
             "description": description,
@@ -104,12 +103,43 @@ class AppTests(unittest.TestCase):
                 "garage_sqft": {"label": "Garage area", "value": None, "unit": "sq ft"},
             },
         }
-        inputs = revision_scope_inputs(scope)
-        self.assertEqual(inputs["scope"], description)
-        self.assertEqual(inputs["enclosed_sqft"], "")
-        self.assertIn("Addition area: 75 sq ft", inputs["prior_scope_note"])
-        saved = self.submit(project_type="remodel", **inputs)
-        self.assertEqual(saved.status_code, 302)
+        original = self.submit(project_type="remodel", enclosed_sqft_included="on", enclosed_sqft="250")
+        self.assertEqual(original.status_code, 302)
+        with closing(sqlite3.connect(self.db)) as db, db:
+            snapshot = json.loads(db.execute("SELECT snapshot FROM estimates WHERE id = 1").fetchone()[0])
+            snapshot["review"]["scope"] = scope
+            db.execute("UPDATE estimates SET snapshot = ? WHERE id = 1", (json.dumps(snapshot),))
+
+        path = f"{original.location}/revise"
+        note = "Recorded area from prior estimate: Addition area: 75 sq ft"
+        opened = self.client.get(path)
+        self.assertEqual(opened.status_code, 200)
+        self.assertIn(description, opened.text)
+        self.assertIn(note, opened.text)
+        self.assertRegex(opened.text, r'name="enclosed_sqft"[^>]*value=""')
+
+        edits = {
+            "project_type": "remodel",
+            "scope": "b" * 3000,
+            "details": "Edited project notes",
+            "enclosed_sqft_included": "on",
+            "enclosed_sqft": "120",
+        }
+        rejected = self.submit(path, **edits, email="bad")
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("Enter a valid email address.", rejected.text)
+        self.assertIn(note, rejected.text)
+        self.assertIn(edits["scope"], rejected.text)
+        self.assertIn(edits["details"], rejected.text)
+        self.assertRegex(rejected.text, r'name="enclosed_sqft"[^>]*value="120"')
+        self.assertIn("Saved estimates <small>(1)", self.client.get("/").text)
+
+        revision = self.submit(path, **edits)
+        self.assertEqual(revision.status_code, 302)
+        revised_detail = self.client.get(revision.location)
+        self.assertIn(edits["scope"], revised_detail.text)
+        self.assertNotIn(note, revised_detail.text)
+        self.assertIn(description, self.client.get(original.location).text)
 
     def test_save_reopen_and_keep_original_pricing(self):
         preview = self.preview()
