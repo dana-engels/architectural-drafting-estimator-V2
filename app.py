@@ -82,9 +82,13 @@ def create_app(database=None):
             session["csrf"] = secrets.token_hex(24)
         return session["csrf"]
 
+    @app.context_processor
+    def current_rate_guidance():
+        return {"rates": pricing.RATES, "hourly_rate": pricing.HOURLY_RATE}
+
     app.jinja_env.globals.update(csrf_token=token, projects=PROJECTS, work_types=WORK_TYPES,
                                  legacy_drawing_sources=LEGACY_DRAWING_SOURCES, complexities=COMPLEXITIES,
-                                 area_fields=AREA_FIELDS, hourly_rate=pricing.HOURLY_RATE,
+                                 area_fields=AREA_FIELDS,
                                  main_area_label=MAIN_AREA_LABEL, detached_area_label=DETACHED_AREA_LABEL,
                                  attached_area_label=ATTACHED_AREA_LABEL, site_plan_label=SITE_PLAN_LABEL,
                                  wsec_label=WSEC_LABEL, site_plan_fee=SITE_PLAN_FEE, wsec_fee=WSEC_FEE)
@@ -191,8 +195,7 @@ def create_app(database=None):
             except DecimalException:
                 error = "The entered area is too large or precise to calculate a price."
         return render_template("form.html", values=values, error=error,
-                               parent_id=parent_id, rates=pricing.RATES,
-                               hourly_rate=pricing.HOURLY_RATE), 400 if error else 200
+                               parent_id=parent_id), 400 if error else 200
 
     @app.get("/estimates/<int:record_id>")
     def detail(record_id):

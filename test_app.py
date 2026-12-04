@@ -89,6 +89,7 @@ class AppTests(unittest.TestCase):
             fresh = self.preview(**scope)
             self.assertEqual(fresh.status_code, 200)
             self.assertIn("$200.00", fresh.text)
+            self.assertIn("$125.50/hr", fresh.text)
             self.assert_saved_headline(original.location, "$165.00")
 
     def test_revision_requires_an_existing_parent(self):
