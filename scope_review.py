@@ -1,10 +1,10 @@
-"""Calculate addition/remodel ranges and capture scopes requiring review.
+"""Interpret addition/remodel scopes and capture scopes requiring review.
 
 Also translate saved legacy scopes into the current revision form fields.
 """
 from decimal import Decimal
 
-from pricing import AREA_FIELDS, AREA_RULES_VERSION, area, area_drafting, fixed_services
+from pricing import AREA_FIELDS, area, fixed_services, price_remodel
 
 WORK_TYPES = {
     "edits": "Modify existing plans",
@@ -86,38 +86,28 @@ def review_estimate(values):
     elif not description:
         reasons.append("Describe the work you need.")
 
-    items = fixed_services("site_plan" in values, "wsec" in values)
-    fixed_total = sum((amount for _, amount in items), Decimal(0))
-    estimate_range = None
-    drafting_item_count = 0
-    if area_based:
-        if quantities and all(q["value"] is not None for q in quantities.values()):
-            drafting = area_drafting({key: Decimal(quantity["value"]) for key, quantity in quantities.items()})
-            drafting_item_count = len(drafting)
-            subtotal = sum(amount for _, amount in drafting)
-            low = (subtotal * Decimal("0.85")).quantize(Decimal("0.01"))
-            high = (subtotal * Decimal("1.15")).quantize(Decimal("0.01"))
-            estimate_range = {
-                "version": AREA_RULES_VERSION,
-                "drafting_low": str(low),
-                "drafting_high": str(high),
-                "low": str(low + fixed_total),
-                "high": str(high + fixed_total),
-            }
-            items = drafting + items
+    site_plan = "site_plan" in values
+    wsec = "wsec" in values
+    partial_subtotal = None
+    if area_based and quantities and all(quantity["value"] is not None for quantity in quantities.values()):
+        areas = {key: Decimal(quantity["value"]) for key, quantity in quantities.items()}
+        priced = price_remodel(areas, site_plan=site_plan, wsec=wsec)
+    else:
+        items = fixed_services(site_plan, wsec)
+        priced = {"items": items, "estimate_range": None, "drafting_item_count": 0}
+        if items:
+            partial_subtotal = str(sum((amount for _, amount in items), Decimal(0)))
+        if not area_based:
+            reasons.append("Confirm the services needed before estimating the remaining work.")
         elif not quantities:
             reasons.append("Select at least one area and enter its approximate square footage.")
-    else:
-        reasons.append("Confirm the services needed before estimating the remaining work.")
     return {
-        "items": items,
+        **priced,
         "total": None,
         "notes": [],
-        "estimate_range": estimate_range,
-        "drafting_item_count": drafting_item_count,
         "review": {
             "scope": {"description": description, "quantities": quantities},
             "reasons": reasons,
-            "partial_subtotal": str(fixed_total) if items and estimate_range is None else None,
+            "partial_subtotal": partial_subtotal,
         },
     }

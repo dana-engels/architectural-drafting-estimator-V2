@@ -66,6 +66,27 @@ def fixed_services(site_plan, wsec):
     return items
 
 
+def price_remodel(areas, site_plan=False, wsec=False):
+    """Price a complete remodel scope from selected Decimal area quantities."""
+    drafting = area_drafting(areas)
+    services = fixed_services(site_plan, wsec)
+    fixed_total = sum((amount for _, amount in services), Decimal(0))
+    subtotal = sum(amount for _, amount in drafting)
+    low = (subtotal * Decimal("0.85")).quantize(Decimal("0.01"))
+    high = (subtotal * Decimal("1.15")).quantize(Decimal("0.01"))
+    return {
+        "items": drafting + services,
+        "drafting_item_count": len(drafting),
+        "estimate_range": {
+            "version": AREA_RULES_VERSION,
+            "drafting_low": str(low),
+            "drafting_high": str(high),
+            "low": str(low + fixed_total),
+            "high": str(high + fixed_total),
+        },
+    }
+
+
 def area(value):
     try:
         result = Decimal(str(value))
