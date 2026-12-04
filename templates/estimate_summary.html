@@ -10,10 +10,9 @@
 {% endif %}
 {% macro price_rows(items) %}
   {% for item in items %}
-    {% set description = item.description|default(item[0]) %}
     <div class="{{ line_class }}">
-      <span>{{ description }}</span>
-      <strong>{{ item.amount|default(item[1])|money }}</strong>
+      <span>{{ item.description }}</span>
+      <strong>{{ item.amount|money }}</strong>
     </div>
   {% endfor %}
 {% endmacro %}

@@ -11,6 +11,7 @@ from pathlib import Path
 from flask import Flask, abort, redirect, render_template, request, session, url_for
 
 import pricing
+from estimate_snapshot import build_snapshot, read_snapshot
 from pricing import (
     AREA_FIELDS,
     ATTACHED_AREA_LABEL,
@@ -123,7 +124,7 @@ def create_app(database=None):
         result, error = None, None
         if request.method == "POST":
             try:
-                result = calculate_estimate(values)
+                result = build_snapshot(calculate_estimate(values))
             except ValueError as exc:
                 error = str(exc)
             except DecimalException:
@@ -154,26 +155,11 @@ def create_app(database=None):
                     raise ValueError("Enter a valid email address.")
                 if len(values.get("details", "")) > 5000:
                     raise ValueError("Project notes must be 5,000 characters or fewer.")
-                result = calculate_estimate(values)
-                snapshot = {
-                    "items": [
-                        {"description": description, "amount": str(amount)}
-                        for description, amount in result["items"]
-                    ],
-                    "total": str(result["total"]) if result["total"] is not None else None,
-                    "notes": result["notes"],
-                    "drafting_item_count": result["drafting_item_count"],
-                }
-                if "pricing_basis" in result:
-                    snapshot["pricing_basis"] = result["pricing_basis"]
-                if "review" in result:
-                    snapshot["review"] = result["review"]
-                if result.get("estimate_range"):
-                    snapshot["estimate_range"] = result["estimate_range"]
+                snapshot = build_snapshot(calculate_estimate(values))
                 # Save calculated amounts, never recalculate history with future rates.
                 inquiry = {key: values.get(key, "") for key in
                            ("name", "email", "title", "project_type", "details")}
-                if "pricing_basis" in result:
+                if "pricing_basis" in snapshot:
                     inquiry["main_sqft"] = values.get("main_sqft", "").strip()
                     if inquiry["project_type"] != "detached_garage":
                         inquiry["attached_garage_sqft"] = values.get("attached_garage_sqft", "").strip()
@@ -214,7 +200,7 @@ def create_app(database=None):
             revisions = db.execute("SELECT id FROM estimates WHERE parent_id = ? ORDER BY id DESC",
                                    (record_id,)).fetchall()
         return render_template("detail.html", record_id=record_id, created_at=row[0],
-                               inquiry=json.loads(row[1]), snapshot=json.loads(row[2]),
+                               inquiry=json.loads(row[1]), snapshot=read_snapshot(row[2]),
                                parent_id=row[3], revisions=[revision[0] for revision in revisions])
 
     return app

@@ -161,12 +161,12 @@ class AppTests(unittest.TestCase):
         response = self.submit()
         self.assertEqual(response.status_code, 302)
         saved = self.client.get(response.location)
-        for expected in ("$5,720.00", "$4,125.00", "$495.00", "$750.00", "$350.00",
-                         "Main enclosed area · 2500 sq ft × $1.65/sq ft",
-                         "Attached garage area · 300 sq ft × $1.65/sq ft"):
-            with self.subTest(expected=expected):
-                self.assertIn(expected, preview.text)
-                self.assertIn(expected, saved.text)
+        for page in (preview, saved):
+            self.assertIn("$5,720.00", page.text)
+            self.assert_pricing_line(page, "Main enclosed area · 2500 sq ft × $1.65/sq ft", "$4,125.00")
+            self.assert_pricing_line(page, "Attached garage area · 300 sq ft × $1.65/sq ft", "$495.00")
+            self.assert_pricing_line(page, "Standard residential site plan", "$750.00")
+            self.assert_pricing_line(page, "Energy code documents (WSEC)", "$350.00")
         self.assertIn("<h3>Drafting</h3>", preview.text)
         self.assertNotIn('class="pricing-basis"', preview.text)
         self.assertNotIn("new-build-v2", preview.text)
@@ -189,12 +189,20 @@ class AppTests(unittest.TestCase):
         self.assertIsNotNone(match, "Missing pricing basis")
         return match.group()
 
+    def assert_pricing_line(self, response, description, amount):
+        self.assertRegex(
+            response.text,
+            rf"<span>{re.escape(description)}</span>\s*<strong>{re.escape(amount)}</strong>",
+        )
+
     def test_legacy_estimate_reopens_without_assigned_version(self):
         inquiry = {"title": "Legacy house", "name": "Sample Client", "email": "sample@example.com",
                        "project_type": "single_family", "main_sqft": "1000", "attached_garage_sqft": "200",
                        "site_plan": True, "wsec": False}
-        snapshot = {"items": [{"description": "Original drafting", "amount": "1234.56"}],
-                        "total": "1234.56", "notes": []}
+        snapshot = {
+            "items": [["Original drafting", "1234.56"], {"description": "Other recorded work", "amount": "50.25"}],
+            "total": "1284.81", "notes": [],
+        }
         legacy_db = Path(self.temp.name) / "legacy.sqlite3"
         with closing(sqlite3.connect(legacy_db)) as connection, connection:
             connection.execute("""CREATE TABLE estimates (
@@ -205,7 +213,10 @@ class AppTests(unittest.TestCase):
         client = create_app(legacy_db).test_client()
         page = client.get("/estimates/1")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("$1,234.56", page.text)
+        self.assertIn("$1,284.81", page.text)
+        self.assert_pricing_line(page, "Original drafting", "$1,234.56")
+        self.assert_pricing_line(page, "Other recorded work", "$50.25")
+        self.assertLess(page.text.index("Original drafting"), page.text.index("Other recorded work"))
         self.assertIn("Legacy estimate", page.text)
         self.assertIn("1000 sq ft", page.text)
         self.assertIn("200 sq ft", page.text)
@@ -290,6 +301,9 @@ class AppTests(unittest.TestCase):
                              "Estimated total range", "Remodel interior space", "220 sq ft"):
                 self.assertIn(expected, page.text)
             self.assertNotIn("Draft total", page.text)
+            self.assert_pricing_line(page, "Project setup", "$350.00")
+            self.assert_pricing_line(page, "Remodel interior space · 220 sq ft × $5.00/sq ft", "$1,100.00")
+            self.assert_pricing_line(page, "Standard residential site plan", "$750.00")
         self.assertIn("<h3>Drafting</h3>", preview.text)
         self.assertIn("<span>Standard residential site plan</span>", preview.text)
         self.assertIn("Project setup", preview.text)
@@ -377,6 +391,8 @@ class AppTests(unittest.TestCase):
             for expected in ("250 sq ft", "Not yet known", "Enter approximate square footage for “Add a porch or deck.”",
                              "Extend the living room.", "Partial subtotal: $1,100.00"):
                 self.assertIn(expected, page.text)
+            self.assert_pricing_line(page, "Standard residential site plan", "$750.00")
+            self.assert_pricing_line(page, "Energy code documents (WSEC)", "$350.00")
             self.assertNotIn("Estimated total range", page.text)
 
     def test_exterior_only_project_has_a_range(self):
