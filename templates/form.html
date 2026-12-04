@@ -37,7 +37,13 @@
         <label><input type="checkbox" name="site_plan" {% if 'site_plan' in values %}checked{% endif %}> {{ site_plan_label }} · {{ site_plan_fee|money }}</label>
         <label><input type="checkbox" name="wsec" {% if 'wsec' in values %}checked{% endif %}> {{ wsec_label }} · {{ wsec_fee|money }}</label>
       </div>
-      <p class="muted">Single-family $1.65/sq ft · Multi-family $1.40/sq ft · Detached garage/shop $1.10/sq ft. Hourly services $90/hour; hours determined after review. Known services may be priced separately when other work needs review.</p>
+      <p class="muted">
+        Single-family {{ rates.single_family|money }}/sq ft ·
+        Multi-family {{ rates.multi_family|money }}/sq ft ·
+        Detached garage/shop {{ rates.detached_garage|money }}/sq ft.
+        Hourly services {{ hourly_rate|money }}/hour; hours determined after review.
+        Known services may be priced separately when other work needs review.
+      </p>
       <label>Project notes<textarea name="details" rows="4" maxlength="5000">{{ values.get('details','') }}</textarea></label>
     </section>
     <button type="submit">{{ 'Calculate & save revision' if parent_id else 'Calculate & save draft' }}</button>

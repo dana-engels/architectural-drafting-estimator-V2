@@ -1,5 +1,6 @@
 import unittest
 from decimal import Decimal
+from unittest.mock import patch
 
 from pricing import estimate
 
@@ -25,6 +26,13 @@ class PricingTests(unittest.TestCase):
 
     def test_remodel_does_not_invent_total(self):
         self.assertIsNone(estimate("remodel")["total"])
+
+    def test_new_pricing_notes_use_the_active_hourly_rate(self):
+        with patch("pricing.HOURLY_RATE", Decimal("125.50")):
+            for project_type in ("single_family", "remodel"):
+                with self.subTest(project_type=project_type):
+                    result = estimate(project_type, 100)
+                    self.assertIn("$125.50/hour", " ".join(result["notes"]))
 
     def test_invalid_area(self):
         for value in (-1, 0, "NaN", "Infinity", "invalid"):

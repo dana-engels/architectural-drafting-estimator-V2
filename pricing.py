@@ -84,13 +84,14 @@ def estimate(project_type, main_sqft=0, attached_garage_sqft=0,
     The application routes remodels through scope_review.review_estimate for
     area-based ranges; this fallback does not calculate those ranges.
     """
+    hourly_rate = f"${HOURLY_RATE:,.2f}/hour"
     if project_type == "remodel":
         return {
             "items": [],
             "total": None,
             "drafting_item_count": 0,
             "notes": ["More project information is required before estimating hours.",
-                      "Drafting and on-site services are $90/hour; hours to be determined."],
+                      f"Drafting and on-site services are {hourly_rate}; hours to be determined."],
         }
     if project_type not in RATES:
         raise ValueError("Choose single_family, multi_family, detached_garage, or remodel.")
@@ -129,7 +130,7 @@ def estimate(project_type, main_sqft=0, attached_garage_sqft=0,
             ],
         },
         "notes": ["Draft estimate for review.",
-                  "Additional hourly services: $90/hour; hours to be determined."],
+                  f"Additional hourly services: {hourly_rate}; hours to be determined."],
     }
 
 

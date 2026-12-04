@@ -40,7 +40,7 @@ class AppTests(unittest.TestCase):
         self.assertRegex(form.text, r'name="site_plan"\s+checked')
         self.assertNotRegex(form.text, r'name="wsec"\s+checked')
         self.assertIn("Saved estimates <small>(1)", self.client.get("/").text)
-        with patch("pricing.RATES", {"single_family": Decimal("2.00")}), patch(
+        with patch.dict("pricing.RATES", single_family=Decimal("2.00")), patch(
                 "pricing.NEW_BUILD_RULES_VERSION", "new-build-v3"):
             revision = self.submit(path, main_sqft="3000", wsec=None)
         self.assertEqual(revision.status_code, 302)
@@ -67,6 +67,29 @@ class AppTests(unittest.TestCase):
         self.assertRegex(form.text, r'name="enclosed_sqft"[^>]*value="250"')
         self.assertRegex(form.text, r'name="porch_sqft_included"[^>]*checked')
         self.assertRegex(form.text, r'name="porch_sqft"[^>]*value=""')
+
+    def test_owner_forms_show_rates_used_for_new_calculations(self):
+        scope = {"main_sqft": "100", "attached_garage_sqft": None, "site_plan": None, "wsec": None}
+        original = self.submit(**scope)
+        self.assertEqual(original.status_code, 302)
+
+        with (
+            patch.dict("pricing.RATES", single_family=Decimal("2.00"),
+                       multi_family=Decimal("1.55"), detached_garage=Decimal("1.25")),
+            patch("pricing.HOURLY_RATE", Decimal("125.50")),
+        ):
+            for path in ("/new", f"{original.location}/revise"):
+                with self.subTest(path=path):
+                    form = self.client.get(path)
+                    self.assertEqual(form.status_code, 200)
+                    self.assertIn("Single-family $2.00/sq ft", form.text)
+                    self.assertIn("Multi-family $1.55/sq ft", form.text)
+                    self.assertIn("Detached garage/shop $1.25/sq ft", form.text)
+                    self.assertIn("Hourly services $125.50/hour", form.text)
+            fresh = self.preview(**scope)
+            self.assertEqual(fresh.status_code, 200)
+            self.assertIn("$200.00", fresh.text)
+            self.assert_saved_headline(original.location, "$165.00")
 
     def test_revision_requires_an_existing_parent(self):
         self.assertEqual(self.client.get("/estimates/999/revise").status_code, 404)
@@ -105,7 +128,7 @@ class AppTests(unittest.TestCase):
         self.assertNotIn("new-build-v2", preview.text)
         self.assertIn("new-build-v2", self.pricing_basis(saved))
 
-        with patch("pricing.RATES", {"single_family": Decimal("2.00")}), patch(
+        with patch.dict("pricing.RATES", single_family=Decimal("2.00")), patch(
                 "pricing.NEW_BUILD_RULES_VERSION", "new-build-v3"):
             # A fresh app instance demonstrates data survives application restart.
             self.client = create_app(self.db).test_client()
