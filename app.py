@@ -155,11 +155,12 @@ def create_app(database=None):
                     raise ValueError("Enter a valid email address.")
                 if len(values.get("details", "")) > 5000:
                     raise ValueError("Project notes must be 5,000 characters or fewer.")
-                snapshot = build_snapshot(calculate_estimate(values))
+                result = calculate_estimate(values)
+                snapshot = build_snapshot(result)
                 # Save calculated amounts, never recalculate history with future rates.
                 inquiry = {key: values.get(key, "") for key in
                            ("name", "email", "title", "project_type", "details")}
-                if "pricing_basis" in snapshot:
+                if "pricing_basis" in result:
                     inquiry["main_sqft"] = values.get("main_sqft", "").strip()
                     if inquiry["project_type"] != "detached_garage":
                         inquiry["attached_garage_sqft"] = values.get("attached_garage_sqft", "").strip()

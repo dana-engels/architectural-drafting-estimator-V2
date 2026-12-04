@@ -388,6 +388,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(saved.status_code, 302)
         self.assert_saved_headline(saved.location, "Needs review")
         for page in (self.preview(**scope), self.client.get(saved.location)):
+            self.assertIn("<strong>Needs review</strong>", page.text)
             for expected in ("250 sq ft", "Not yet known", "Enter approximate square footage for “Add a porch or deck.”",
                              "Extend the living room.", "Partial subtotal: $1,100.00"):
                 self.assertIn(expected, page.text)
