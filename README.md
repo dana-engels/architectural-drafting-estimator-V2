@@ -36,8 +36,8 @@ For a persistent local database, run `.venv/bin/python app.py` and open [the own
 
 ## How estimates work
 
-- `pricing.py` uses decimal arithmetic to avoid binary floating-point errors in money calculations. When an area charge is split into lines, rounding differences are allocated so the lines add up to the rounded combined charge. New builds use project-specific rates.
-- `scope_review.py` calculates addition/remodel ranges and handles scopes that need review. When a drafting price is unavailable, confirmed service fees can still appear as a partial subtotal.
+- `pricing.py` uses decimal arithmetic to avoid binary floating-point errors in money calculations. When an area charge is split into lines, rounding differences are allocated so the lines add up to the rounded combined charge. New builds use project-specific rates. Complete addition and remodel scopes use shared area brackets, a drafting range, and fixed service fees.
+- `scope_review.py` interprets the selected areas and identifies scopes that need review. When a drafting price is unavailable, confirmed service fees can still appear as a partial subtotal.
 - `app.py` uses one calculation path so preview and save agree for the same inputs and rates. Each saved record captures its inputs, line items, and pricing rule version instead of recalculating historical prices when rates change. A revision uses current rates and links to the earlier record.
 - `templates/` and `static/` contain the forms and estimate views.
 
