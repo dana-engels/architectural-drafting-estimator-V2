@@ -33,8 +33,8 @@ def add_revision_context(inputs, note):
         inputs["prior_scope_note"] = "\n".join(filter(None, (inputs.get("prior_scope_note"), note)))
 
 
-def revision_scope_inputs(scope):
-    """Prefill current area fields from a saved scope without altering history."""
+def revision_scope_inputs(scope, *, include_area_values=True):
+    """Translate a saved scope, skipping area totals when only the note is needed."""
     inputs = {"scope": scope.get("description", "")}
     quantities = scope.get("quantities", {})
     if scope.get("work_type") in ("edits", "existing"):
@@ -59,7 +59,7 @@ def revision_scope_inputs(scope):
                          for quantity in selected if quantity["value"] is not None]
                 if known:
                     add_revision_context(inputs, "Recorded area from prior estimate: " + " · ".join(known))
-            else:
+            elif include_area_values:
                 inputs[current] = str(sum(Decimal(quantity["value"]) for quantity in selected))
     return inputs
 

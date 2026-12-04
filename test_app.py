@@ -141,6 +141,19 @@ class AppTests(unittest.TestCase):
         self.assertNotIn(note, revised_detail.text)
         self.assertIn(description, self.client.get(original.location).text)
 
+    def test_rejected_revision_skips_prefilling_saved_area_values(self):
+        original = self.submit(project_type="remodel", enclosed_sqft_included="on",
+                               enclosed_sqft="1e1000000", porch_sqft_included="on")
+        self.assertEqual(original.status_code, 302)
+        csrf = re.search(r'name="csrf" value="([^"]+)"', self.client.get("/new").text).group(1)
+        rejected = self.client.post(f"{original.location}/revise", data={
+            "csrf": csrf, "name": "Sample Client", "email": "bad", "title": "Sample house",
+            "project_type": "remodel", "scope": "Edited scope",
+        })
+        self.assertEqual(rejected.status_code, 400)
+        self.assertIn("Enter a valid email address.", rejected.text)
+        self.assertIn("Edited scope", rejected.text)
+
     def test_save_reopen_and_keep_original_pricing(self):
         preview = self.preview()
         self.assertEqual(preview.status_code, 200)

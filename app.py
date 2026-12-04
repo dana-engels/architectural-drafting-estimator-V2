@@ -191,10 +191,11 @@ def create_app(database=None):
 
         prior_scope_note = None
         if parent is not None:
+            prefill = request.method == "GET"
             scope = json.loads(parent[1]).get("review", {}).get("scope", {})
-            revision_inputs = revision_scope_inputs(scope)
+            revision_inputs = revision_scope_inputs(scope, include_area_values=prefill)
             prior_scope_note = revision_inputs.pop("prior_scope_note", None)
-            if request.method == "GET":
+            if prefill:
                 values = json.loads(parent[0])
                 for service in ("site_plan", "wsec"):
                     if not values.get(service):
