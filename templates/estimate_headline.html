@@ -1,0 +1,34 @@
+{% macro estimate_headline(estimate, compact=false) -%}
+  {% set estimate_range = estimate.get('estimate_range') %}
+  {% set travel = estimate.get('travel') or {} %}
+  {% set qualifier = '' %}
+  {% if estimate_range %}
+    {% set label = 'Estimated total range' %}
+    {% if not travel.pending and travel.get('low') is not none and travel.get('high') is not none %}
+      {% set amount = (travel.low|money) ~ '–' ~ (travel.high|money) %}
+      {% set qualifier = 'including driving' %}
+    {% else %}
+      {% set amount = (estimate_range.low|money) ~ '–' ~ (estimate_range.high|money) %}
+    {% endif %}
+  {% elif estimate.get('total') is not none %}
+    {% set label = 'Estimated total' %}
+    {% if not travel.pending and travel.get('total') is not none %}
+      {% set amount = travel.total|money %}
+      {% set qualifier = 'including driving' %}
+    {% else %}
+      {% set amount = estimate.total|money %}
+    {% endif %}
+  {% else %}
+    {% set label = 'Estimate status' %}
+    {% set amount = 'Needs review' %}
+  {% endif %}
+  {% if travel.pending and (estimate_range or estimate.get('total') is not none) %}
+    {% set qualifier = 'driving pending' %}
+  {% endif %}
+  {% if compact %}
+    {{ amount }}{% if qualifier %} {{ qualifier }}{% endif %}
+  {% else %}
+    <span>{{ label }}{% if qualifier %} {{ qualifier }}{% endif %}</span>
+    <strong>{{ amount }}</strong>
+  {% endif %}
+{%- endmacro %}

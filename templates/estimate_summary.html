@@ -1,15 +1,8 @@
+{% from "estimate_headline.html" import estimate_headline %}
 {% set estimate_range = estimate.get('estimate_range') %}
 {% set travel = estimate.get('travel') or {} %}
 <div class="{{ total_class }}">
-  {% if estimate_range %}
-  <span>Estimated total range{{ ' including driving' if travel.low is defined else '' }}</span>
-  <strong>{{ travel.get('low', estimate_range.low)|money }}–{{ travel.get('high', estimate_range.high)|money }}</strong>
-  {% elif estimate.total is not none %}
-  <span>Estimated total{{ ' including driving' if travel.total is defined else '' }}</span>
-  <strong>{{ travel.get('total', estimate.total)|money }}</strong>
-  {% else %}
-  <span>Estimate status</span><strong>Needs review</strong>
-  {% endif %}
+  {{ estimate_headline(estimate) }}
 </div>
 {% if travel.pending %}<p>Travel pending: {{ travel.pending }} The amounts shown exclude driving.</p>{% endif %}
 {% if estimate.review is defined %}

@@ -217,6 +217,7 @@ class AppTests(unittest.TestCase):
         saved = self.submit(**scope)
         self.assertEqual(saved.status_code, 302)
         reopened = self.client.get(saved.location)
+        self.assert_saved_headline(saved.location, "$1,982.50–$2,417.50")
         for page in (preview, reopened):
             for expected in ("$1,232.50–$1,667.50", "$1,982.50–$2,417.50",
                              "Estimated total range", "Remodel interior space", "220 sq ft"):
@@ -304,6 +305,7 @@ class AppTests(unittest.TestCase):
                      "scope": "Extend the living room."}
         saved = self.submit(**scope)
         self.assertEqual(saved.status_code, 302)
+        self.assert_saved_headline(saved.location, "Needs review")
         for page in (self.preview(**scope), self.client.get(saved.location)):
             for expected in ("250 sq ft", "Not yet known", "Enter approximate square footage for “Add a porch or deck.”",
                              "Extend the living room.", "Partial subtotal: $1,100.00"):
@@ -336,11 +338,59 @@ class AppTests(unittest.TestCase):
                        (json.dumps(inquiry), json.dumps(snapshot)))
 
         reopened = self.client.get(saved.location)
-        self.assertIn("Estimated total including driving", reopened.text)
-        self.assertIn("$5,810.00", reopened.text)
+        self.assert_saved_headline(saved.location, "$5,810.00", "including driving")
         self.assertIn("101 Example Lane", reopened.text)
         revision = self.client.get(saved.location + "/revise")
         self.assertNotIn("101 Example Lane", revision.text)
+
+    def test_saved_headlines_retain_exact_cents(self):
+        saved = self.submit(main_sqft="100000000000000.01", attached_garage_sqft=None,
+                            site_plan=None, wsec=None)
+        self.assertEqual(saved.status_code, 302)
+        self.assert_saved_headline(saved.location, "$165,000,000,000,000.02")
+
+    def test_saved_headlines_show_legacy_range_and_pending_driving(self):
+        saved = self.submit()
+        self.assertEqual(saved.status_code, 302)
+        estimate_range = {
+            "low": "1982.50", "high": "2417.50", "drafting_low": "1232.50",
+            "drafting_high": "1667.50", "version": "addition-remodel-v2",
+        }
+        recorded_driving = {
+            "origin": "Laurel, WA", "minutes": "60", "rate": "90.00",
+            "amount": "90.00", "low": "2072.50", "high": "2507.50",
+        }
+        pending_driving = {"pending": "Driving time unavailable."}
+        cases = (
+            (None, estimate_range, recorded_driving, "$2,072.50–$2,507.50", "including driving"),
+            (None, estimate_range, pending_driving, "$1,982.50–$2,417.50", "driving pending"),
+            ("5720.00", None, pending_driving, "$5,720.00", "driving pending"),
+        )
+        with closing(sqlite3.connect(self.db)) as db:
+            snapshot = json.loads(db.execute("SELECT snapshot FROM estimates").fetchone()[0])
+            for total, price_range, travel, amount, qualifier in cases:
+                with self.subTest(amount=amount, qualifier=qualifier):
+                    snapshot.update(total=total, estimate_range=price_range, travel=travel)
+                    with db:
+                        db.execute("UPDATE estimates SET snapshot = ?", (json.dumps(snapshot),))
+                    self.assert_saved_headline(saved.location, amount, qualifier)
+
+    def assert_saved_headline(self, location, amount, qualifier=""):
+        listing = self.client.get("/")
+        detail = self.client.get(location)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(detail.status_code, 200)
+        list_entry = re.search(
+            rf'<a class="record" href="{re.escape(location)}">(.*?)</a>', listing.text, re.S
+        )
+        detail_headline = re.search(r'<div class="total">(.*?)</div>', detail.text, re.S)
+        for name, match in (("list", list_entry), ("detail", detail_headline)):
+            with self.subTest(view=name):
+                self.assertIsNotNone(match)
+                headline = re.sub(r"<[^>]+>", " ", match.group(1))
+                self.assertIn(amount, headline)
+                for driving_label in ("including driving", "driving pending"):
+                    self.assertEqual(driving_label in headline.lower(), driving_label == qualifier)
 
     def test_new_estimates_ignore_address_from_older_forms(self):
         address = "101 Example Lane, Example, WA"
