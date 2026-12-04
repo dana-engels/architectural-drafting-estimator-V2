@@ -383,8 +383,10 @@ class AppTests(unittest.TestCase):
         list_entry = re.search(
             rf'<a class="record" href="{re.escape(location)}">(.*?)</a>', listing.text, re.S
         )
+        self.assertIsNotNone(list_entry)
+        list_headline = re.search(r'<strong>([^<]*)</strong>\s*$', list_entry.group(1))
         detail_headline = re.search(r'<div class="total">(.*?)</div>', detail.text, re.S)
-        for name, match in (("list", list_entry), ("detail", detail_headline)):
+        for name, match in (("list", list_headline), ("detail", detail_headline)):
             with self.subTest(view=name):
                 self.assertIsNotNone(match)
                 headline = re.sub(r"<[^>]+>", " ", match.group(1))
