@@ -3,6 +3,7 @@
 Also translate saved legacy scopes into the current revision form fields.
 """
 from decimal import Decimal
+from math import isfinite
 
 from pricing import AREA_FIELDS, area, fixed_services, price_remodel
 
@@ -25,16 +26,20 @@ COMPLEXITIES = {"simple": "Straightforward", "complex": "Complex", "unsure": "No
 MAX_SCOPE_LENGTH = 3000
 
 
+def add_prior_scope_note(inputs, note):
+    inputs["prior_scope_note"] = "\n".join(filter(None, (inputs.get("prior_scope_note"), note)))
+
+
 def add_revision_context(inputs, note):
     updated_scope = "\n".join(part for part in (inputs["scope"], note) if part)
     if len(updated_scope) <= MAX_SCOPE_LENGTH:
         inputs["scope"] = updated_scope
     else:
-        inputs["prior_scope_note"] = "\n".join(filter(None, (inputs.get("prior_scope_note"), note)))
+        add_prior_scope_note(inputs, note)
 
 
 def revision_scope_inputs(scope, *, include_area_values=True):
-    """Translate a saved scope, skipping area totals when only the note is needed."""
+    """Translate a saved scope, keeping recorded context separate from editable prefill."""
     inputs = {"scope": scope.get("description", "")}
     quantities = scope.get("quantities", {})
     if scope.get("work_type") in ("edits", "existing"):
@@ -53,12 +58,19 @@ def revision_scope_inputs(scope, *, include_area_values=True):
         selected = [quantities[key] for key in (current, *former) if key in quantities]
         if selected:
             inputs[current + "_included"] = "on"
-            if any(quantity["value"] is None for quantity in selected):
+            known = [quantity for quantity in selected if quantity["value"] is not None]
+            # HTML number inputs can only represent finite floating-point values.
+            # Use Decimal below for the actual prefill, including legacy area sums.
+            fits_field = isfinite(sum(float(quantity["value"]) for quantity in known))
+            if len(known) < len(selected) or not fits_field:
                 inputs[current] = ""
-                known = [f"{quantity['label']}: {quantity['value']} {quantity['unit']}"
-                         for quantity in selected if quantity["value"] is not None]
                 if known:
-                    add_revision_context(inputs, "Recorded area from prior estimate: " + " · ".join(known))
+                    recorded = " · ".join(f"{q['label']}: {q['value']} {q['unit']}" for q in known)
+                    note = "Recorded area from prior estimate: " + recorded
+                    if fits_field:
+                        add_revision_context(inputs, note)
+                    else:
+                        add_prior_scope_note(inputs, note + ". Enter a corrected area for this revision.")
             elif include_area_values:
                 inputs[current] = str(sum(Decimal(quantity["value"]) for quantity in selected))
     return inputs

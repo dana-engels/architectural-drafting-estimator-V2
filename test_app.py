@@ -141,18 +141,40 @@ class AppTests(unittest.TestCase):
         self.assertNotIn(note, revised_detail.text)
         self.assertIn(description, self.client.get(original.location).text)
 
-    def test_rejected_revision_skips_prefilling_saved_area_values(self):
+    def test_revision_can_correct_an_area_too_large_to_prefill(self):
         original = self.submit(project_type="remodel", enclosed_sqft_included="on",
-                               enclosed_sqft="1e1000000", porch_sqft_included="on")
+                               enclosed_sqft="1e1000000", porch_sqft_included="on",
+                               affected_sqft_included="on", affected_sqft="250")
         self.assertEqual(original.status_code, 302)
-        csrf = re.search(r'name="csrf" value="([^"]+)"', self.client.get("/new").text).group(1)
-        rejected = self.client.post(f"{original.location}/revise", data={
-            "csrf": csrf, "name": "Sample Client", "email": "bad", "title": "Sample house",
-            "project_type": "remodel", "scope": "Edited scope",
-        })
+        path = f"{original.location}/revise"
+        note = "Add enclosed space: 1E+1000000 sq ft"
+        opened = self.client.get(path)
+        self.assertEqual(opened.status_code, 200)
+        self.assertRegex(opened.text, r'name="enclosed_sqft_included"[^>]*checked')
+        self.assertRegex(opened.text, r'name="enclosed_sqft"[^>]*value=""')
+        self.assertRegex(opened.text, r'name="affected_sqft"[^>]*value="250"')
+        self.assertRegex(opened.text, r'name="porch_sqft_included"[^>]*checked')
+        self.assertIn(note, opened.text)
+        self.assertNotRegex(opened.text, r'<textarea[^>]*>[^<]*1E\+1000000')
+
+        edits = {
+            "project_type": "remodel", "enclosed_sqft_included": "on", "enclosed_sqft": "120",
+            "affected_sqft_included": "on", "affected_sqft": "250", "scope": "Edited scope",
+        }
+        rejected = self.submit(path, email="bad", **edits)
         self.assertEqual(rejected.status_code, 400)
         self.assertIn("Enter a valid email address.", rejected.text)
         self.assertIn("Edited scope", rejected.text)
+        self.assertIn(note, rejected.text)
+        self.assertRegex(rejected.text, r'name="enclosed_sqft"[^>]*value="120"')
+
+        saved = self.submit(path, **edits)
+        self.assertEqual(saved.status_code, 302)
+        detail = self.client.get(saved.location)
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn("120 sq ft", detail.text)
+        self.assertNotIn("1E+1000000", detail.text)
+        self.assertIn("1E+1000000", self.client.get(original.location).text)
 
     def test_save_reopen_and_keep_original_pricing(self):
         preview = self.preview()
