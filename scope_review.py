@@ -67,10 +67,9 @@ def revision_scope_inputs(scope, *, include_area_values=True):
                 if known:
                     recorded = " · ".join(f"{q['label']}: {q['value']} {q['unit']}" for q in known)
                     note = "Recorded area from prior estimate: " + recorded
-                    if fits_field:
-                        add_revision_context(inputs, note)
-                    else:
-                        add_prior_scope_note(inputs, note + ". Enter a corrected area for this revision.")
+                    if not fits_field:
+                        note += ". Enter a corrected area for this revision."
+                    add_prior_scope_note(inputs, note)
             elif include_area_values:
                 inputs[current] = str(sum(Decimal(quantity["value"]) for quantity in selected))
     return inputs

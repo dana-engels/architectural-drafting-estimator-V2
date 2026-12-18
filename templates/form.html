@@ -27,6 +27,7 @@
     </section>
     <section>
       <h2>02 · Scope & pricing</h2>
+      {% if prior_scope_note %}<p class="muted preserve">{{ prior_scope_note }}</p>{% endif %}
       {% with field_grid="grid" %}
         {% include "build_fields.html" %}
       {% endwith %}

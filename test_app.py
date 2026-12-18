@@ -95,7 +95,12 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.client.get("/estimates/999/revise").status_code, 404)
 
     def test_legacy_revision_retains_prior_scope_note_after_validation_error(self):
-        description = "a" * 3000
+        self.assert_legacy_revision_keeps_prior_scope_note("a" * 3000, "b" * 3000)
+
+    def test_short_legacy_scope_keeps_recorded_area_read_only(self):
+        self.assert_legacy_revision_keeps_prior_scope_note("Add a room.", "Keep the porch.")
+
+    def assert_legacy_revision_keeps_prior_scope_note(self, description, edited_scope):
         scope = {
             "description": description,
             "quantities": {
@@ -114,13 +119,13 @@ class AppTests(unittest.TestCase):
         note = "Recorded area from prior estimate: Addition area: 75 sq ft"
         opened = self.client.get(path)
         self.assertEqual(opened.status_code, 200)
-        self.assertIn(description, opened.text)
-        self.assertIn(note, opened.text)
+        self.assertRegex(opened.text, rf'<textarea name="scope"[^>]*>{re.escape(description)}</textarea>')
+        self.assertRegex(opened.text, rf'<p[^>]*>{re.escape(note)}</p>')
         self.assertRegex(opened.text, r'name="enclosed_sqft"[^>]*value=""')
 
         edits = {
             "project_type": "remodel",
-            "scope": "b" * 3000,
+            "scope": edited_scope,
             "details": "Edited project notes",
             "enclosed_sqft_included": "on",
             "enclosed_sqft": "120",
@@ -132,6 +137,13 @@ class AppTests(unittest.TestCase):
         self.assertIn(edits["scope"], rejected.text)
         self.assertIn(edits["details"], rejected.text)
         self.assertRegex(rejected.text, r'name="enclosed_sqft"[^>]*value="120"')
+
+        changed_type = self.submit(path, project_type="single_family", email="bad", details=edits["details"])
+        self.assertEqual(changed_type.status_code, 400)
+        self.assertIn("Enter a valid email address.", changed_type.text)
+        self.assertIn('<option value="single_family" selected>', changed_type.text)
+        self.assertIn(edits["details"], changed_type.text)
+        self.assertLess(changed_type.text.index(note), changed_type.text.index('data-projects='))
         self.assertIn("Saved estimates <small>(1)", self.client.get("/").text)
 
         revision = self.submit(path, **edits)
