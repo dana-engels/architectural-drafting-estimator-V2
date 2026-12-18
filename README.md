@@ -18,7 +18,7 @@ python3 -m venv .venv
 2. Enter **2,500 sq ft** of main enclosed area and **300 sq ft** of attached garage area. Select **Standard residential site plan** and **Energy code documents (WSEC)**.
 3. Click **Preview my estimate**. The total is **$5,720**. Open **Pricing breakdown** to see both area charges and the two fixed fees.
 
-Follow the [new-build pricing calculation](pricing.py#L79) and its [regression test for this example](test_pricing.py#L8).
+Follow the [new-build pricing calculation](pricing.py#L100) and its [regression test for this example](test_pricing.py#L9).
 
 Use fictional contact details in the demo. Stopping the server discards the demo database.
 
@@ -38,7 +38,7 @@ For a persistent local database, run `.venv/bin/python app.py` and open [the own
 
 - `pricing.py` uses decimal arithmetic to avoid binary floating-point errors in money calculations. When an area charge is split into lines, rounding differences are allocated so the lines add up to the rounded combined charge. New builds use project-specific rates. Complete addition and remodel scopes use shared area brackets, a drafting range, and fixed service fees.
 - `scope_review.py` interprets the selected areas and identifies scopes that need review. When a drafting price is unavailable, confirmed service fees can still appear as a partial subtotal.
-- `app.py` uses one calculation path so preview and save agree for the same inputs and rates. Each saved record captures its inputs, line items, and pricing rule version instead of recalculating historical prices when rates change. A revision uses current rates and links to the earlier record.
+- `app.py` uses one calculation path so preview and save agree for the same inputs and rates. Reopening an estimate shows its saved inputs and line items. Fixed-price estimates and ranges also record their pricing rule version. Review-only estimates retain their scope, review reasons, and any known fees. A revision uses current rates and links to the earlier record.
 - `templates/` and `static/` contain the forms and estimate views.
 
 The app runs locally for a single user. Inquiry confirmation is simulated. Authentication, contract delivery, and live website integration are outside this release.
@@ -60,7 +60,7 @@ setup. Selected fixed fees—$750 for the site plan and $350 for WSEC—are adde
 afterward, so they are not widened by the range. These drafting rates include
 on-site measurements and drawings of existing and proposed conditions.
 See the [bracket calculation](pricing.py#L35) and
-[mixed-area regression test](test_app.py#L245).
+[mixed-area regression test](test_app.py#L361).
 
 ## Verify
 
